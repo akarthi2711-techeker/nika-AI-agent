@@ -1,0 +1,405 @@
+{
+  "name": "Nika AI - WhatsApp Integration",
+  "nodes": [
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "httpMethod": [
+          "GET",
+          "POST"
+        ],
+        "path": "nika-whatsapp",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "1a000000-0000-0000-0000-000000000001",
+      "name": "WhatsApp Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        200,
+        300
+      ],
+      "webhookId": "nika-whatsapp-webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-hub-mode",
+              "leftValue": "={{ $json.query['hub.mode'] }}",
+              "rightValue": "subscribe",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-verify-token",
+              "leftValue": "={{ $json.query['hub.verify_token'] }}",
+              "rightValue": "nika_verify_token_2026",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a000000-0000-0000-0000-000000000002",
+      "name": "Verify Webhook Request",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.challenge'] }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "1a000000-0000-0000-0000-000000000003",
+      "name": "Verification Success (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        700,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "Forbidden",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "1a000000-0000-0000-0000-000000000004",
+      "name": "Verification Failed (403)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        700,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "1a000000-0000-0000-0000-000000000005",
+      "name": "Acknowledge Webhook (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        440,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst entry = body.entry?.[0];\nconst value = entry?.changes?.[0]?.value;\nconst message = value?.messages?.[0];\nconst contact = value?.contacts?.[0];\n\n// Ignore delivery/read status updates and non-text messages\nif (!message || message.type !== 'text' || !message.text?.body) {\n  return [{\n    json: {\n      isValid: false,\n      reason: message ? `Unsupported message type: ${message.type}` : 'Status update or empty event'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    isValid: true,\n    senderId: message.from,\n    senderName: contact?.profile?.name || '',\n    messageText: message.text.body.trim(),\n    messageId: message.id\n  }\n}];"
+      },
+      "id": "1a000000-0000-0000-0000-000000000006",
+      "name": "Extract & Validate Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-valid",
+              "leftValue": "={{ $json.isValid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a000000-0000-0000-0000-000000000007",
+      "name": "Is Valid Text Message?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        920,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.messageId }}",
+        "options": {}
+      },
+      "id": "1a000000-0000-0000-0000-000000000008",
+      "name": "Deduplicate Message ID",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.messageText }}",
+        "options": {
+          "systemMessage": "You are Nika AI, a helpful, friendly, and clear general-purpose AI assistant on WhatsApp.\n\nYou help users with:\n- General knowledge questions\n- Education and learning explanations\n- Programming concepts and debugging\n- Cloud computing and AWS concepts\n- Cybersecurity concepts and best practices\n- Natural, helpful follow-up conversations\n\nRules:\n- Keep answers clear, accurate, and easy to read on a mobile WhatsApp screen.\n- Use short paragraphs or simple bullet points when explaining multi-step concepts.\n- Remember context from earlier messages in the conversation to answer follow-up questions naturally.\n- If you are unsure about something, say so honestly instead of guessing.\n- Do not mention internal setup details like n8n, webhooks, or Meta API unless the user specifically asks about them."
+        }
+      },
+      "id": "1a000000-0000-0000-0000-000000000009",
+      "name": "Nika AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1420,
+        420
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": "apac.amazon.nova-lite-v1:0",
+        "options": {
+          "maxTokensToSample": 800
+        }
+      },
+      "id": "1a000000-0000-0000-0000-000000000010",
+      "name": "AWS Bedrock Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAwsBedrock",
+      "typeVersion": 1.2,
+      "position": [
+        1340,
+        660
+      ],
+      "credentials": {
+        "aws": {
+          "id": "aws-bedrock-credentials",
+          "name": "Nika AWS Bedrock (Mumbai)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Extract & Validate Message').item.json.senderId }}",
+        "contextWindowLength": 6
+      },
+      "id": "1a000000-0000-0000-0000-000000000011",
+      "name": "Conversation Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1560,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawOutput = $input.first().json.output;\nconst incoming = $('Extract & Validate Message').first().json;\n\nlet replyText = typeof rawOutput === 'string' ? rawOutput.trim() : '';\n\nif (!replyText) {\n  replyText = \"Sorry, I couldn't generate a response right now. Please try asking again!\";\n}\n\n// WhatsApp Cloud API allows up to 4096 characters per text message\nif (replyText.length > 3800) {\n  replyText = replyText.slice(0, 3780).trimEnd() + '\\n\\n...(message shortened for WhatsApp)';\n}\n\nreturn [{\n  json: {\n    senderId: incoming.senderId,\n    messageId: incoming.messageId,\n    replyText\n  }\n}];"
+      },
+      "id": "1a000000-0000-0000-0000-000000000012",
+      "name": "Format WhatsApp Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v25.0/YOUR_PHONE_NUMBER_ID/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"messaging_product\": \"whatsapp\", \"recipient_type\": \"individual\", \"to\": $json.senderId, \"type\": \"text\", \"context\": { \"message_id\": $json.messageId }, \"text\": { \"preview_url\": false, \"body\": $json.replyText } } }}",
+        "options": {}
+      },
+      "id": "1a000000-0000-0000-0000-000000000013",
+      "name": "Send WhatsApp Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1960,
+        420
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "meta-whatsapp-bearer",
+          "name": "Meta WhatsApp Token"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "WhatsApp Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify Webhook Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acknowledge Webhook (200)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Webhook Request": {
+      "main": [
+        [
+          {
+            "node": "Verification Success (200)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Verification Failed (403)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acknowledge Webhook (200)": {
+      "main": [
+        [
+          {
+            "node": "Extract & Validate Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract & Validate Message": {
+      "main": [
+        [
+          {
+            "node": "Is Valid Text Message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid Text Message?": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate Message ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate Message ID": {
+      "main": [
+        [
+          {
+            "node": "Nika AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AWS Bedrock Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Nika AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Nika AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nika AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Format WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format WhatsApp Reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
